@@ -171,8 +171,6 @@ class ContactApp(ctk.CTk):
             delete_frame, text="Delete Contact", command=self._delete_contact_gui
         ).pack(pady=5)
 
-        # --- New "Show All Contacts" Button ---
-        # This button replaces the old "Display Contacts Section" in the main window
         show_all_button = ctk.CTkButton(
             self,
             text="Show All Contacts",
@@ -187,9 +185,6 @@ class ContactApp(ctk.CTk):
         if success:
             tkmb.showinfo("Success", message)
             self._clear_entries([self.name_entry, self.phone_entry])
-            # If the "All Contacts" window is open, it won't auto-update.
-            # We could add logic to refresh it if it's visible, but for now,
-            # the user will just close and reopen it.
         else:
             tkmb.showerror("Error", message)
 
@@ -209,7 +204,6 @@ class ContactApp(ctk.CTk):
         if success:
             tkmb.showinfo("Success", message)
             self._clear_entries([self.delete_entry])
-            # Similar to add, the new window won't auto-update.
         else:
             tkmb.showerror("Error", message)
 
@@ -227,6 +221,3 @@ if __name__ == "__main__":
     contact_manager = ContactManager()
     app = ContactApp(contact_manager)
     app.mainloop()
-# This code creates a contact management application using customtkinter.
-# It allows users to add, search, delete contacts, and view all contacts in a separate window.
-# The application is designed to be user-friendly with clear error handling and feedback.
