@@ -1,258 +1,400 @@
 import customtkinter as ctk
-import tkinter.messagebox as tkmb  # For pop-up messages
+import tkinter.messagebox as tkmb
 
-# Set appearance mode and color theme
-ctk.set_appearance_mode("dark")  # Modes: "System", "Dark", "Light"
-ctk.set_default_color_theme("blue")  # Themes: "blue", "dark-blue", "green"
+# Appearance
+ctk.set_appearance_mode("dark")
+ctk.set_default_color_theme("blue")
+
+# Main window
+root = ctk.CTk()
+root.title("Cricket Scoreboard")
+root.geometry("600x750")
+
+# Game variables
+runs = 0
+wickets = 0
+balls_bowled = 0
+max_wickets = 10
+overs_limit = 20
+free_hit = False
+history = []
+game_over = False
+
+# ------------------------------------------------
+# SAVE STATE
+# ------------------------------------------------
 
 
-class CricketScoreboard(ctk.CTk):
-    def __init__(self):
-        super().__init__()
+def save_state():
+    history.append(
+        {
+            "runs": runs,
+            "wickets": wickets,
+            "balls": balls_bowled,
+            "free_hit": free_hit,
+            "game_over": game_over,
+        }
+    )
 
-        self.title("Cricket Scoreboard")
-        self.geometry("600x750")
+    if len(history) > 20:
+        history.pop(0)
 
-        # --- Game State Variables ---
-        self.runs = 0
-        self.wickets = 0
-        self.balls_bowled = 0  # Track balls to calculate overs accurately
-        self.max_wickets = 10  # Standard for cricket
-        self.overs_per_game = None  # Can be set for a full match limit if needed
-        self.history = []  # Stack to store state for undo
 
-        self._create_widgets()
-        self._update_display()  # Initial display update
+# ------------------------------------------------
+# UPDATE DISPLAY
+# ------------------------------------------------
 
-    def _save_state(self):
-        """Saves current state to history."""
-        self.history.append(
-            {
-                "runs": self.runs,
-                "wickets": self.wickets,
-                "balls_bowled": self.balls_bowled,
-            }
-        )
-        if len(self.history) > 20:  # Limit history size
-            self.history.pop(0)
 
-    def _create_widgets(self):
-        # --- Score Display Frame ---
-        score_display_frame = ctk.CTkFrame(
-            self, fg_color="#1a1a1a", corner_radius=15, border_width=2, border_color="#333333"
-        )
-        score_display_frame.pack(pady=20, padx=20, fill="x")
+def update_display():
+    overs = balls_bowled // 6
+    balls = balls_bowled % 6
 
-        # Runs/Wickets Label (e.g., "123/4")
-        self.label_score = ctk.CTkLabel(
-            score_display_frame,
-            text="0/0",
-            font=("Helvetica", 80, "bold"),
-            text_color="#2ecc71",
-        )
-        self.label_score.pack(pady=(20, 0))
+    label_score.configure(text=f"{runs}/{wickets}")
+    label_overs.configure(text=f"Overs: {overs}.{balls}")
 
-        # Overs Label (e.g., "Overs: 12.3")
-        self.label_overs = ctk.CTkLabel(
-            score_display_frame,
-            text="Overs: 0.0",
-            font=("Helvetica", 32),
-            text_color="#bdc3c7",
-        )
-        self.label_overs.pack(pady=(0, 20))
+    if free_hit:
+        label_freehit.configure(text="FREE HIT!", text_color="#f1c40f")
+    else:
+        label_freehit.configure(text="")
 
-        # --- Scoring Buttons Section ---
-        scoring_label = ctk.CTkLabel(self, text="Runs", font=("Helvetica", 20, "bold"))
-        scoring_label.pack(pady=(10, 5))
-        
-        scoring_frame = ctk.CTkFrame(self, fg_color="transparent")
-        scoring_frame.pack(pady=5, padx=20)
 
-        # Run Buttons
-        runs = [0, 1, 2, 3, 4, 6]
-        for i, r in enumerate(runs):
-            btn_text = "Dot" if r == 0 else f"+{r}"
-            btn_cmd = self._add_dot_ball if r == 0 else lambda val=r: self._add_runs(val)
-            btn_color = "#34495e" if r == 0 else "#2980b9"
-            if r == 4 or r == 6: btn_color = "#e67e22"
-            
-            button = ctk.CTkButton(
-                scoring_frame,
-                text=btn_text,
-                font=("Helvetica", 24, "bold"),
-                command=btn_cmd,
-                width=80,
-                height=60,
-                fg_color=btn_color,
-                hover_color="#34495e",
-            )
-            button.grid(row=i//3, column=i%3, padx=10, pady=10)
+# ------------------------------------------------
+# CHECK INNINGS
+# ------------------------------------------------
 
-        # --- Extras Section ---
-        extras_label = ctk.CTkLabel(self, text="Extras", font=("Helvetica", 20, "bold"))
-        extras_label.pack(pady=(20, 5))
-        
-        extras_frame = ctk.CTkFrame(self, fg_color="transparent")
-        extras_frame.pack(pady=5, padx=20)
-        
-        extra_btns = [
-            ("Wide", self._add_wide),
-            ("No Ball", self._add_no_ball),
-            ("Wicket", self._add_wicket)
-        ]
-        
-        for i, (text, cmd) in enumerate(extra_btns):
-            btn_color = "#f39c12" if "Ball" in text or "Wide" in text else "#c0392b"
-            button = ctk.CTkButton(
-                extras_frame,
-                text=text,
-                font=("Helvetica", 20, "bold"),
-                command=cmd,
-                width=130,
-                height=60,
-                fg_color=btn_color,
-                hover_color="#e74c3c" if "Wicket" in text else "#d35400"
-            )
-            button.grid(row=0, column=i, padx=10, pady=10)
 
-        # --- Controls Section ---
-        controls_frame = ctk.CTkFrame(self, fg_color="transparent")
-        controls_frame.pack(pady=30, padx=20, fill="x")
+def check_game_over():
+    global game_over
 
-        self.button_undo = ctk.CTkButton(
-            controls_frame,
-            text="Undo",
-            font=("Helvetica", 20),
-            command=self._undo_last_action,
-            width=150,
-            height=50,
-            fg_color="#7f8c8d",
-            hover_color="#95a5a6"
-        )
-        self.button_undo.pack(side="left", expand=True, padx=10)
+    if wickets >= max_wickets or balls_bowled >= overs_limit * 6:
+        game_over = True
+        toggle_buttons(False)
 
-        self.button_reset = ctk.CTkButton(
-            controls_frame,
-            text="Reset",
-            font=("Helvetica", 20),
-            command=self._reset_score,
-            width=150,
-            height=50,
-            fg_color="#34495e",
-            hover_color="#2c3e50"
-        )
-        self.button_reset.pack(side="right", expand=True, padx=10)
-
-    def _update_display(self):
-        """Updates the labels with current runs, wickets, and overs."""
-        overs_full = self.balls_bowled // 6
-        overs_balls = self.balls_bowled % 6
-        self.label_score.configure(text=f"{self.runs}/{self.wickets}")
-        self.label_overs.configure(text=f"Overs: {overs_full}.{overs_balls}")
-
-    def _show_all_out_message(self):
-        """Displays an alert when all batsmen are out."""
-        tkmb.showinfo("All Out!", "All batsmen are out! Innings complete.")
-        # Optionally disable all run/wicket buttons here
-        self._toggle_buttons(False)
-
-    def _toggle_buttons(self, enable: bool):
-        """Enables or disables relevant buttons."""
-        for (
-            child
-        ) in self.children.values():  # Iterate through all widgets in the window
-            if isinstance(child, ctk.CTkFrame):
-                for (
-                    btn_child
-                ) in child.winfo_children():  # Iterate through widgets in frames
-                    if isinstance(btn_child, ctk.CTkButton) and btn_child not in [
-                        self.button_reset
-                    ]:  # Exclude reset
-                        btn_child.configure(state="normal" if enable else "disabled")
-        # Specifically re-enable reset button
-        self.button_reset.configure(state="normal")
-
-    def _add_runs(self, run_value):
-        """Adds runs to the score and updates overs."""
-        if self.wickets < self.max_wickets:
-            self._save_state()
-            self.runs += run_value
-            self.balls_bowled += 1
-            self._update_display()
-            if (
-                self.wickets == self.max_wickets
-            ):  # Check again after adding runs if a wicket might have caused "all out" from previous action
-                self._show_all_out_message()
+        if wickets >= max_wickets:
+            tkmb.showinfo("All Out!", "All batsmen are out! Innings complete.")
         else:
-            self._show_all_out_message()
-
-    def _add_dot_ball(self):
-        """Increments ball count without adding runs."""
-        if self.wickets < self.max_wickets:
-            self._save_state()
-            self.balls_bowled += 1
-            self._update_display()
-        else:
-            self._show_all_out_message()
-
-    def _add_wide(self):
-        """Adds 1 run for wide, doesn't increment ball count."""
-        if self.wickets < self.max_wickets:
-            self._save_state()
-            self.runs += 1
-            self._update_display()
-        else:
-            self._show_all_out_message()
-
-    def _add_no_ball(self):
-        """Adds 1 run for no ball, doesn't increment ball count."""
-        if self.wickets < self.max_wickets:
-            self._save_state()
-            self.runs += 1
-            self._update_display()
-        else:
-            self._show_all_out_message()
-
-    def _add_wicket(self):
-        """Adds a wicket to the score."""
-        if self.wickets < self.max_wickets:
-            self._save_state()
-            self.wickets += 1
-            self.balls_bowled += 1  # A wicket also counts as a ball
-            self._update_display()
-            if self.wickets == self.max_wickets:
-                self._show_all_out_message()
-        else:
-            self._show_all_out_message()
-
-    def _undo_last_action(self):
-        """Reverts to the previous state."""
-        if self.history:
-            state = self.history.pop()
-            self.runs = state["runs"]
-            self.wickets = state["wickets"]
-            self.balls_bowled = state["balls_bowled"]
-            self._update_display()
-            self._toggle_buttons(True)
-        else:
-            tkmb.showinfo("Undo", "No actions to undo.")
-
-    def _reset_score(self):
-        """Resets all score variables to zero."""
-        confirm = tkmb.askyesno(
-            "Reset Score", "Are you sure you want to reset the score?"
-        )
-        if confirm:
-            self._save_state()
-            self.runs = 0
-            self.wickets = 0
-            self.balls_bowled = 0
-            # Keep history so reset can be undone
-            self._update_display()
-            self._toggle_buttons(True)  # Re-enable buttons after reset
+            tkmb.showinfo("Innings Complete", "Overs completed!")
 
 
-# --- Main execution ---
-if __name__ == "__main__":
-    app = CricketScoreboard()
-    app.mainloop()
+# ------------------------------------------------
+# BUTTON CONTROL
+# ------------------------------------------------
+
+
+def toggle_buttons(enable):
+    for widget in scoring_frame.winfo_children():
+        widget.configure(state="normal" if enable else "disabled")
+
+    for widget in extras_frame.winfo_children():
+        widget.configure(state="normal" if enable else "disabled")
+
+    button_undo.configure(state="normal" if history else "disabled")
+    button_reset.configure(state="normal")
+
+
+# ------------------------------------------------
+# SCORING
+# ------------------------------------------------
+
+
+def add_runs(value):
+    global runs, balls_bowled, free_hit
+
+    if game_over:
+        return
+
+    save_state()
+
+    runs += value
+    balls_bowled += 1
+    free_hit = False
+
+    update_display()
+    check_game_over()
+
+
+def add_dot_ball():
+    global balls_bowled, free_hit
+
+    if game_over:
+        return
+
+    save_state()
+
+    balls_bowled += 1
+    free_hit = False
+
+    update_display()
+    check_game_over()
+
+
+# ------------------------------------------------
+# EXTRAS
+# ------------------------------------------------
+
+
+def add_wide():
+    global runs
+
+    if game_over:
+        return
+
+    save_state()
+
+    runs += 1
+
+    # Wide does not consume a free hit
+    update_display()
+
+
+def add_no_ball():
+    global runs, free_hit
+
+    if game_over:
+        return
+
+    save_state()
+
+    runs += 1
+    free_hit = True
+
+    # No ball does not count as a legal delivery
+    update_display()
+
+
+# ------------------------------------------------
+# WICKET
+# ------------------------------------------------
+
+
+def add_wicket():
+    global wickets, balls_bowled, free_hit
+
+    if game_over:
+        return
+
+    if free_hit:
+        tkmb.showinfo("Free Hit", "Wicket only possible if a runout!")
+
+    save_state()
+
+    wickets += 1
+    balls_bowled += 1
+
+    update_display()
+    check_game_over()
+
+
+# ------------------------------------------------
+# UNDO
+# ------------------------------------------------
+
+
+def undo_last_action():
+    global runs, wickets, balls_bowled, free_hit, game_over
+
+    if not history:
+        tkmb.showinfo("Undo", "No actions to undo.")
+        return
+
+    state = history.pop()
+
+    runs = state["runs"]
+    wickets = state["wickets"]
+    balls_bowled = state["balls"]
+    free_hit = state["free_hit"]
+    game_over = state["game_over"]
+
+    update_display()
+    toggle_buttons(not game_over)
+
+
+# ------------------------------------------------
+# RESET
+# ------------------------------------------------
+
+
+def reset_score():
+    global runs, wickets, balls_bowled, free_hit, history, game_over
+
+    confirm = tkmb.askyesno("Reset Score", "Are you sure you want to reset the score?")
+
+    if confirm:
+        save_state()
+
+        runs = 0
+        wickets = 0
+        balls_bowled = 0
+        free_hit = False
+        game_over = False
+
+        update_display()
+        toggle_buttons(True)
+
+
+# ------------------------------------------------
+# CHANGE MATCH MODE
+# ------------------------------------------------
+
+
+def change_mode(choice):
+    global overs_limit, game_over
+
+    if choice == "T20":
+        overs_limit = 20
+    elif choice == "ODI":
+        overs_limit = 50
+
+    if balls_bowled >= overs_limit * 6:
+        game_over = True
+        toggle_buttons(False)
+    else:
+        game_over = False
+        toggle_buttons(True)
+
+    update_display()
+
+
+# ------------------------------------------------
+# SCORE DISPLAY
+# ------------------------------------------------
+
+score_display_frame = ctk.CTkFrame(
+    root, fg_color="#1a1a1a", corner_radius=15, border_width=2, border_color="#333333"
+)
+score_display_frame.pack(pady=20, padx=20, fill="x")
+
+label_score = ctk.CTkLabel(
+    score_display_frame,
+    text="0/0",
+    font=("Helvetica", 80, "bold"),
+    text_color="#2ecc71",
+)
+label_score.pack(pady=(20, 0))
+
+label_overs = ctk.CTkLabel(
+    score_display_frame, text="Overs: 0.0", font=("Helvetica", 32), text_color="#bdc3c7"
+)
+label_overs.pack(pady=(0, 5))
+
+label_freehit = ctk.CTkLabel(
+    score_display_frame, text="", font=("Helvetica", 22, "bold")
+)
+label_freehit.pack(pady=(0, 15))
+
+
+# ------------------------------------------------
+# MATCH MODE
+# ------------------------------------------------
+
+mode_menu = ctk.CTkOptionMenu(
+    root, values=["T20", "ODI"], command=change_mode, width=130
+)
+mode_menu.pack(pady=5)
+
+
+# ------------------------------------------------
+# RUN BUTTONS
+# ------------------------------------------------
+
+scoring_label = ctk.CTkLabel(root, text="Runs", font=("Helvetica", 20, "bold"))
+scoring_label.pack(pady=(10, 5))
+
+scoring_frame = ctk.CTkFrame(root, fg_color="transparent")
+scoring_frame.pack(pady=5, padx=20)
+
+run_values = [0, 1, 2, 3, 4, 6]
+
+for i, value in enumerate(run_values):
+
+    text = "Dot" if value == 0 else f"+{value}"
+
+    command = add_dot_ball if value == 0 else lambda v=value: add_runs(v)
+
+    color = "#34495e" if value == 0 else "#2980b9"
+
+    if value == 4 or value == 6:
+        color = "#e67e22"
+
+    button = ctk.CTkButton(
+        scoring_frame,
+        text=text,
+        font=("Helvetica", 24, "bold"),
+        command=command,
+        width=80,
+        height=60,
+        fg_color=color,
+        hover_color="#34495e",
+    )
+
+    button.grid(row=i // 3, column=i % 3, padx=10, pady=10)
+
+
+# ------------------------------------------------
+# EXTRAS
+# ------------------------------------------------
+
+extras_label = ctk.CTkLabel(root, text="Extras", font=("Helvetica", 20, "bold"))
+extras_label.pack(pady=(20, 5))
+
+extras_frame = ctk.CTkFrame(root, fg_color="transparent")
+extras_frame.pack(pady=5, padx=20)
+
+extra_buttons = [("Wide", add_wide), ("No Ball", add_no_ball), ("Wicket", add_wicket)]
+
+for i, (text, command) in enumerate(extra_buttons):
+
+    color = "#c0392b" if text == "Wicket" else "#f39c12"
+
+    button = ctk.CTkButton(
+        extras_frame,
+        text=text,
+        font=("Helvetica", 20, "bold"),
+        command=command,
+        width=130,
+        height=60,
+        fg_color=color,
+        hover_color="#e74c3c" if text == "Wicket" else "#d35400",
+    )
+
+    button.grid(row=0, column=i, padx=10, pady=10)
+
+
+# ------------------------------------------------
+# CONTROLS
+# ------------------------------------------------
+
+controls_frame = ctk.CTkFrame(root, fg_color="transparent")
+controls_frame.pack(pady=30, padx=20, fill="x")
+
+button_undo = ctk.CTkButton(
+    controls_frame,
+    text="Undo",
+    font=("Helvetica", 20),
+    command=undo_last_action,
+    width=150,
+    height=50,
+    fg_color="#7f8c8d",
+    hover_color="#95a5a6",
+)
+button_undo.pack(side="left", expand=True, padx=10)
+
+button_reset = ctk.CTkButton(
+    controls_frame,
+    text="Reset",
+    font=("Helvetica", 20),
+    command=reset_score,
+    width=150,
+    height=50,
+    fg_color="#34495e",
+    hover_color="#2c3e50",
+)
+button_reset.pack(side="right", expand=True, padx=10)
+
+
+# ------------------------------------------------
+# START APPLICATION
+# ------------------------------------------------
+
+update_display()
+root.mainloop()
