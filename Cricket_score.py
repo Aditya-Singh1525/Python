@@ -66,14 +66,15 @@ def update_display():
 def check_game_over():
     global game_over
 
-    if wickets >= max_wickets or balls_bowled >= overs_limit * 6:
+    if wickets >= max_wickets:
         game_over = True
         toggle_buttons(False)
+        tkmb.showinfo("All Out!", "All batsmen are out! Innings complete.")
 
-        if wickets >= max_wickets:
-            tkmb.showinfo("All Out!", "All batsmen are out! Innings complete.")
-        else:
-            tkmb.showinfo("Innings Complete", "Overs completed!")
+    elif balls_bowled >= overs_limit * 6:
+        game_over = True
+        toggle_buttons(False)
+        tkmb.showinfo("Innings Complete", "Overs completed!")
 
 
 # ------------------------------------------------
@@ -156,9 +157,13 @@ def add_no_ball():
     save_state()
 
     runs += 1
-    free_hit = True
 
-    # No ball does not count as a legal delivery
+    # Free hit only in T20 and ODI
+    if mode_menu.get() != "Test":
+        free_hit = True
+    else:
+        free_hit = False
+
     update_display()
 
 
@@ -173,13 +178,14 @@ def add_wicket():
     if game_over:
         return
 
-    if free_hit:
-        tkmb.showinfo("Free Hit", "Wicket only possible if a runout!")
+    if free_hit and mode_menu.get() != "Test":
+        tkmb.showinfo("Free Hit", "Wicket only possible through a runout!")
 
     save_state()
 
     wickets += 1
     balls_bowled += 1
+    free_hit = False
 
     update_display()
     check_game_over()
@@ -238,21 +244,24 @@ def reset_score():
 
 
 def change_mode(choice):
-    global overs_limit, game_over
+    global overs_limit, game_over, free_hit
 
     if choice == "T20":
         overs_limit = 20
+        free_hit = False
+
     elif choice == "ODI":
         overs_limit = 50
+        free_hit = False
 
-    if balls_bowled >= overs_limit * 6:
-        game_over = True
-        toggle_buttons(False)
-    else:
-        game_over = False
-        toggle_buttons(True)
+    elif choice == "Test":
+        overs_limit = float("inf")
+        free_hit = False
+
+    game_over = wickets >= max_wickets or balls_bowled >= overs_limit * 6
 
     update_display()
+    toggle_buttons(not game_over)
 
 
 # ------------------------------------------------
@@ -288,7 +297,7 @@ label_freehit.pack(pady=(0, 15))
 # ------------------------------------------------
 
 mode_menu = ctk.CTkOptionMenu(
-    root, values=["T20", "ODI"], command=change_mode, width=130
+    root, values=["T20", "ODI", "Test"], command=change_mode, width=130
 )
 mode_menu.pack(pady=5)
 
